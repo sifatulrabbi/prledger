@@ -1,6 +1,8 @@
 package core_test
 
 import (
+	"context"
+	"errors"
 	"math/rand/v2"
 	"reflect"
 	"regexp"
@@ -257,4 +259,99 @@ func numbers(prs []core.PR) []int {
 		out = append(out, p.Number)
 	}
 	return out
+}
+
+func fetchedAfter(t *testing.T, src *fakeSource, previous []core.PR) core.Snapshot {
+	t.Helper()
+	snap, err := core.Ledger{Source: src, Now: clock, Previous: previous}.Snapshot(context.Background(), core.Query{Repo: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+func withStatus(p core.PR, s core.Status) core.PR {
+	p.Status = s
+	return p
+}
+
+func TestAStackSurvivesGitHubRetargetingAfterItsParentMerges(t *testing.T) {
+	before := []core.PR{stacked(1, "a", "main"), stacked(2, "b", "a"), stacked(3, "c", "b")}
+	snap := fetchedAfter(t, &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusMerged),
+		stacked(2, "b", "main"),
+		stacked(3, "c", "b"),
+	}}, before)
+	if len(snap.Groups) != 1 || snap.Groups[0].Name != "pr a" {
+		t.Fatalf("groups = %v, want one stack named after #1", layoutOf(snap))
+	}
+	if got, want := stackOf(t, snap.Groups[0]), [][3]int{{1, 0, 0}, {2, 1, 1}, {3, 2, 2}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("stack = %v, want %v", got, want)
+	}
+}
+
+func TestARetargetedPRIsLooseWithoutAPreviousSnapshot(t *testing.T) {
+	snap := fetchedAfter(t, &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusMerged),
+		stacked(2, "b", "main"),
+	}}, nil)
+	assertLayout(t, snap, layout{{core.UngroupedName, []int{2, 1}}})
+}
+
+func TestAParentClosedWithoutMergingDoesNotHoldItsRetargetedChild(t *testing.T) {
+	snap := fetchedAfter(t, &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusClosed),
+		stacked(2, "b", "main"),
+	}}, []core.PR{stacked(2, "b", "a")})
+	assertLayout(t, snap, layout{{core.UngroupedName, []int{2, 1}}})
+}
+
+func TestAPreviousSnapshotWithoutBasesLinksNothing(t *testing.T) {
+	snap := fetchedAfter(t, &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusMerged),
+		stacked(2, "b", "main"),
+	}}, []core.PR{stacked(2, "b", "")})
+	assertLayout(t, snap, layout{{core.UngroupedName, []int{2, 1}}})
+}
+
+func TestTheEarlierBaseIsRememberedOnEveryLaterFetch(t *testing.T) {
+	src := &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusMerged),
+		stacked(2, "b", "main"),
+	}}
+	first := fetchedAfter(t, src, []core.PR{stacked(2, "b", "a")})
+	second := fetchedAfter(t, src, first.PRs())
+	assertLayout(t, second, layout{{"pr a", []int{1, 2}}})
+}
+
+func TestTheEarlierBaseOutlivesAFetchWithoutTheDefaultBranch(t *testing.T) {
+	prs := []core.PR{withStatus(stacked(1, "a", "main"), core.StatusMerged), stacked(2, "b", "main")}
+	blind := fetchedAfter(t, &fakeSource{prs: prs, branchErr: errors.New("gh: repo view failed")}, []core.PR{stacked(2, "b", "a")})
+	assertLayout(t, blind, layout{{core.UngroupedName, []int{2, 1}}})
+	assertLayout(t, fetchedAfter(t, &fakeSource{prs: prs}, blind.PRs()), layout{{"pr a", []int{1, 2}}})
+}
+
+func TestARetargetedPRSitsOnTheMergedPRNotAnOpenOneReusingItsBranch(t *testing.T) {
+	snap := fetchedAfter(t, &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusMerged),
+		stacked(2, "a", "main"),
+		stacked(3, "b", "main"),
+	}}, []core.PR{stacked(3, "b", "a")})
+	assertLayout(t, snap, layout{{"pr a", []int{1, 3}}, {core.UngroupedName, []int{2}}})
+}
+
+func TestAPRMovedToAnotherPRBranchSitsOnItsCurrentBase(t *testing.T) {
+	snap := fetchedAfter(t, &fakeSource{prs: []core.PR{
+		withStatus(stacked(1, "a", "main"), core.StatusMerged),
+		stacked(2, "x", "main"),
+		stacked(3, "b", "x"),
+	}}, []core.PR{stacked(3, "b", "a")})
+	assertLayout(t, snap, layout{{"pr x", []int{2, 3}}, {core.UngroupedName, []int{1}}})
+}
+
+func TestAPRWithoutABaseNeverSitsOnItsFormerBase(t *testing.T) {
+	orphan := stacked(2, "b", "")
+	orphan.FormerBase = "a"
+	snap := arranged(t, core.Grouping{}, "", withStatus(stacked(1, "a", "main"), core.StatusMerged), orphan)
+	assertLayout(t, snap, layout{{core.UngroupedName, []int{2, 1}}})
 }

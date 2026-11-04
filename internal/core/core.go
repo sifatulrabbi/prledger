@@ -28,18 +28,19 @@ const (
 
 // PR is one pull request as prledger shows it.
 type PR struct {
-	Number    int        `json:"number"`
-	Title     string     `json:"title"`
-	Branch    string     `json:"branch"`
-	Base      string     `json:"base"` // the branch it merges into; "" in snapshots from before stacks
-	Status    Status     `json:"status"`
-	URL       string     `json:"url"`
-	CreatedAt time.Time  `json:"createdAt"`
-	MergedAt  *time.Time `json:"mergedAt"`
-	ClosedAt  *time.Time `json:"closedAt"`
-	Author    string     `json:"author,omitempty"` // a login; the page hides it among assignees
-	Labels    []Label    `json:"labels,omitempty"`
-	Assignees []string   `json:"assignees,omitempty"`
+	Number     int        `json:"number"`
+	Title      string     `json:"title"`
+	Branch     string     `json:"branch"`
+	Base       string     `json:"base"` // the branch it merges into; "" in snapshots from before stacks
+	FormerBase string     `json:"formerBase,omitempty"`
+	Status     Status     `json:"status"`
+	URL        string     `json:"url"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	MergedAt   *time.Time `json:"mergedAt"`
+	ClosedAt   *time.Time `json:"closedAt"`
+	Author     string     `json:"author,omitempty"` // a login; the page hides it among assignees
+	Labels     []Label    `json:"labels,omitempty"`
+	Assignees  []string   `json:"assignees,omitempty"`
 
 	// Open PRs only, and only when gh could give them (see Details).
 	Reviewers []Reviewer `json:"reviewers,omitempty"`

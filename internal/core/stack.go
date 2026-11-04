@@ -42,8 +42,11 @@ func stacks(prs []PR, defaultBranch string) (groups []Group, rest []PR) {
 	parent := make([]int, n)
 	for i, p := range ord {
 		parent[i] = -1
-		if links(p.Base) {
+		switch {
+		case links(p.Base):
 			parent[i] = parentOf(i, heads[p.Base])
+		case p.Base != "" && p.Base == defaultBranch && links(p.FormerBase):
+			parent[i] = parentOf(i, mergedOnly(ord, heads[p.FormerBase]))
 		}
 	}
 	shared := func(i int) string {
@@ -116,6 +119,28 @@ func parentOf(i int, candidates []int) int {
 		}
 	}
 	return best
+}
+
+func mergedOnly(ord []PR, candidates []int) []int {
+	return slices.DeleteFunc(slices.Clone(candidates), func(c int) bool { return ord[c].Status != StatusMerged })
+}
+
+func withFormerBases(prs, previous []PR) []PR {
+	seen := byNumber(previous, func(p PR) int { return p.Number })
+	out := slices.Clone(prs)
+	for i, p := range out {
+		if was, ok := seen[p.Number]; ok {
+			out[i].FormerBase = formerBase(p, was)
+		}
+	}
+	return out
+}
+
+func formerBase(now, was PR) string {
+	if was.Base != "" && was.Base != now.Base {
+		return was.Base
+	}
+	return was.FormerBase
 }
 
 // walkStack orders a stack's members bottom first, each PR followed by the
