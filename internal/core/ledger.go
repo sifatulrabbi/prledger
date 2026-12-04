@@ -47,6 +47,7 @@ type Ledger struct {
 	// DetailsTimeout bounds each try of the details call; 0 means
 	// DefaultDetailsTimeout. Two tries fit in serve's DefaultFetchTimeout.
 	DetailsTimeout time.Duration
+	Previous       []PR
 }
 
 // DefaultDetailsTimeout is how long one try of the details call may take.
@@ -58,6 +59,7 @@ func (l Ledger) Snapshot(ctx context.Context, q Query) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	prs = withFormerBases(prs, l.Previous)
 	var warnings []string
 	// Without the default branch only shared-base stacks are lost, so a
 	// failure here does not fail the snapshot.

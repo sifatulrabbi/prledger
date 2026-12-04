@@ -148,3 +148,14 @@ func TestServeWarnsAboutACorruptCache(t *testing.T) {
 		t.Fatalf("stderr = %q, want a cache warning", errOut.String())
 	}
 }
+
+func TestACorruptCacheDoesNotChangeAFreshList(t *testing.T) {
+	h := newHarness(t)
+	path := cachePath(t, h)
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte("{broken"), 0o644)
+	if err := h.run("list", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "list.golden.json", h.stdout.Bytes())
+}

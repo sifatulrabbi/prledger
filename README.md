@@ -138,7 +138,7 @@ Each pull request lands in exactly one group, decided in this order:
 
 Groups are listed with the most recent work first; Ungrouped comes last.
 
-A stack can only be seen while GitHub keeps the links: when a parent merges and GitHub retargets its child to the default branch, that child counts as a separate PR from then on.
+When a parent merges, GitHub retargets its child to the default branch. prledger remembers each PR's earlier base from the previous fetch (kept in the cache), so the child stays in the stack, on the merged parent, as long as that parent was merged rather than closed. The memory starts with the first fetch: a stack whose parent merged before prledger ever saw the child on it shows the child as a separate PR, and so does a fetch without a cache (another gh setup, or a cleared `~/.cache/prledger`).
 
 ## Releasing
 

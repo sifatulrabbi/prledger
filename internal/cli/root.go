@@ -184,7 +184,7 @@ func (t target) tracker(life context.Context, d Deps) (*core.Tracker, error) {
 	if err != nil {
 		return nil, err
 	}
-	fetch := func(ctx context.Context) (core.Snapshot, error) { return c.ledger.Snapshot(ctx, t.query()) }
+	fetch := func(ctx context.Context) (core.Snapshot, error) { return c.fetch(ctx, t.query(), withDetails) }
 	return core.NewTracker(life, fetch, c), nil
 }
 
@@ -215,9 +215,7 @@ func snapshotFor(cmd *cobra.Command, t target, d Deps, cached bool, mode fetchMo
 		}
 		return snap, nil
 	}
-	ledger := c.ledger
-	ledger.SkipDetails = mode == listOnly
-	snap, err := ledger.Snapshot(cmd.Context(), t.query())
+	snap, err := c.fetch(cmd.Context(), t.query(), mode)
 	if err != nil {
 		return core.Snapshot{}, err
 	}
@@ -244,6 +242,15 @@ func (c regroupedCache) Load() (core.Snapshot, bool, error) {
 		snap = c.ledger.Regroup(snap)
 	}
 	return snap, ok, err
+}
+
+func (c regroupedCache) fetch(ctx context.Context, q core.Query, mode fetchMode) (core.Snapshot, error) {
+	ledger := c.ledger
+	ledger.SkipDetails = mode == listOnly
+	if previous, ok, _ := c.File.Load(); ok {
+		ledger.Previous = previous.PRs()
+	}
+	return ledger.Snapshot(ctx, q)
 }
 
 func resolveRepo(ctx context.Context, d Deps, flag string) (core.Repo, error) {
